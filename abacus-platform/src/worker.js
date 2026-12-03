@@ -188,3 +188,10 @@ export default {
     catch (error) { return json({error:"Server error. Check your Cloudflare Worker logs."},500); }
   }
 };
+
+export default {
+  async fetch(request, env) {
+    try { return await api(request,env); }
+    catch (error) { console.error(error); return json({error:"Server error. Check your Cloudflare Worker logs."},500); }
+  }
+};
