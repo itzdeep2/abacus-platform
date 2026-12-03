@@ -1,0 +1,1 @@
+After creating your own account, promote it with: UPDATE users SET role='admin' WHERE email='you@example.com';\n
