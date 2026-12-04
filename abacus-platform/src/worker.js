@@ -89,8 +89,7 @@ async function api(request, env) {
     return json({ok:true},200,{"set-cookie":clearCookie()});
   }
 
-
-if (path.startsWith("/api/phone/") && request.method === "GET") {
+  if (path.startsWith("/api/phone/") && request.method === "GET") {
     const code = path.split("/").pop();
     const row = await env.DB.prepare("SELECT code,questions_json,current_index,latest_answer,answer_version,expires_at FROM phone_sessions WHERE code=? AND expires_at>?")
       .bind(code, Math.floor(Date.now()/1000)).first();
@@ -110,7 +109,7 @@ if (path.startsWith("/api/phone/") && request.method === "GET") {
     });
   }
 
-  if (path.startsWith("/api/phone/") && request.method === "POST") {
+  if (path.startsWith("/api/phone/") && path !== "/api/phone/create" && request.method === "POST") {
     const code = path.split("/").pop(), b = await body(request);
     const row = await env.DB.prepare("SELECT code FROM phone_sessions WHERE code=? AND expires_at>?").bind(code, Math.floor(Date.now()/1000)).first();
     if (!row) return json({error:"This phone session has expired."}, 404);
@@ -118,7 +117,7 @@ if (path.startsWith("/api/phone/") && request.method === "GET") {
       .bind(cleanText(b.answer, 30), code).run();
     return json({ok:true});
   }
-  
+
   const user = await currentUser(request,env);
   if (path === "/api/me" && request.method === "GET") return user ? json({user}) : json({user:null});
   if (!user) return json({error:"Please sign in first."},401);
@@ -181,23 +180,6 @@ if (path.startsWith("/api/phone/") && request.method === "GET") {
     await env.DB.prepare("INSERT INTO phone_sessions(code,owner_user_id,questions_json,expires_at) VALUES(?,?,?,?)")
       .bind(code,user.id,JSON.stringify(questions),Math.floor(Date.now()/1000)+3600).run();
     return json({code,phoneUrl:`${url.origin}/phone?code=${code}`,expiresIn:3600});
-  }
-
- if (path.startsWith("/api/phone/") && request.method === "POST") {
-    const code = path.split("/").pop();
-    const row = await env.DB.prepare("SELECT code,questions_json,current_index,latest_answer,answer_version,expires_at FROM phone_sessions WHERE code=? AND expires_at>?")
-      .bind(code,Math.floor(Date.now()/1000)).first();
-    return row ? json({code:row.code,questions:JSON.parse(row.questions_json),currentIndex:row.current_index,latestAnswer:row.latest_answer,answerVersion:row.answer_version})
-      : json({error:"This phone session has expired."},404);
-  }
-
-  if (path.startsWith("/api/phone/") && request.method === "POST") {
-    const code = path.split("/").pop(), b=await body(request);
-    const row = await env.DB.prepare("SELECT code FROM phone_sessions WHERE code=? AND expires_at>?").bind(code,Math.floor(Date.now()/1000)).first();
-    if (!row) return json({error:"This phone session has expired."},404);
-    await env.DB.prepare("UPDATE phone_sessions SET latest_answer=?,answer_version=answer_version+1,current_index=current_index+1 WHERE code=?")
-      .bind(cleanText(b.answer,30),code).run();
-    return json({ok:true});
   }
 
   if (path.startsWith("/api/phone-index/") && request.method === "POST") {
