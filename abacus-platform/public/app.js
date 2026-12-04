@@ -36,18 +36,115 @@ function showSetup(){state.page="setup";topbar();const c=state.config;main.inner
 for(const k of ["digits","digitMode","count","questions","flashMs","prodMs","extraSeconds"])$("#"+k).value=c[k];
 $("#negative").checked=c.negative;
 }
-function startFromSettings(){const c=state.config;for(const k of ["digits","digitMode","count","questions","flashMs","prodMs","extraSeconds"])c[k]=k==="digitMode"?$("#"+k).value:Number($("#"+k).value);c.negative=$("#negative").checked;state.questions=makeQuestions();state.answers=[];state.index=0;state.started=Date.now();if(c.answerMode==="mobile")createPhonePair();else runQuestion();}
+
+function startFromSettings(){
+  const c=state.config;
+  for(const k of ["digits","digitMode","count","questions","flashMs","prodMs","extraSeconds"])
+    c[k]=k==="digitMode"?$("#"+k).value:Number($("#"+k).value);
+  c.negative=$("#negative").checked;
+  state.questions=makeQuestions();
+  state.answers=[];
+  state.index=0;
+  state.phoneVersion=0;
+  state.started=Date.now();
+  if(c.answerMode==="mobile") createPhonePair();
+  else runQuestion();
+}
+
 function makeQuestions(){const c=state.config;return Array.from({length:c.questions},(_,i)=>{let nums=[],ops=[];for(let j=0;j<c.count;j++){let digits= c.digitMode==="same"?c.digits:1+Math.floor(Math.random()*c.digits);let min=digits===1?0:10**(digits-1),max=10**digits-1;nums.push(Math.floor(min+Math.random()*(max-min+1)));if(j>0){let op=c.operation==="mix"?(Math.random()<.5?"+":"−"):({add:"+",sub:"−",mul:"×",div:"÷"}[c.operation]);ops.push(op)}}let value=nums[0];for(let j=1;j<nums.length;j++){let op=ops[j-1];if(op==="+" )value+=nums[j];if(op==="−")value-=nums[j];if(op==="×")value*=nums[j];if(op==="÷"){nums[j]=Math.max(1,nums[j]);value=Math.round(value/nums[j]*100)/100}}if(!c.negative&&value<0){nums[0]+=Math.abs(value);value=nums[0];for(let j=1;j<nums.length;j++){if(ops[j-1]==="+")value+=nums[j];else if(ops[j-1]==="−")value-=nums[j];else if(ops[j-1]==="×")value*=nums[j];else value=Math.round(value/Math.max(1,nums[j])*100)/100}}return {nums,ops,answer:Math.round(value*100)/100}})}
 function expr(q){return q.nums.map((n,i)=>i?`${q.ops[i-1]} ${n}`:`${n}`).join("   ")}
-function runQuestion(){clearInterval(state.timer);if(state.index>=state.questions.length){finishPractice();return}const q=state.questions[state.index],c=state.config;main.innerHTML=`<div class="practice"><div class="practice-top"><button class="btn btn-plain btn-small" onclick="quitPractice()">✕ Exit</button><div class="question-number">${state.index+1} / ${state.questions.length}</div><div class="timer" id="timer">●</div></div><div class="progress"><span style="width:${state.index/state.questions.length*100}%"></span></div><div class="question-stage"><div class="question-number">${c.mode==="flash"?"FOCUS ON EACH NUMBER":"SOLVE THE WHOLE SUM"}</div><div class="question-value" id="qvalue">Ready?</div><div class="question-ops" id="qhint">Get set…</div></div><div id="practice-bottom"></div></div>`;
-let sequence=c.mode==="flash"?q.nums.map(n=>String(n)):[expr(q)];let i=-1;const next=()=>{i++;if(i>=sequence.length){clearInterval(state.timer);if(c.answerMode==="paper"){state.answers.push(null);state.index++;runQuestion()}else waitForPhoneAnswer();return}$("#qvalue").textContent=sequence[i];$("#qhint").textContent=c.mode==="flash"?`Number ${i+1} of ${sequence.length}`:"Remember the total";};next();state.timer=setInterval(next,c.mode==="flash"?c.flashMs:c.prodMs)}
-async function createPhonePair(){try{const d=await api("/phone/create",{method:"POST",body:JSON.stringify({questions:state.questions.map(q=>({expression:expr(q),answer:q.answer}))})});state.phoneCode=d.code;runPhoneHost()}catch(e){alert(e.message);showSetup()}}
-function runPhoneHost(){main.innerHTML=`<div class="practice"><div class="practice-top"><button class="btn btn-plain btn-small" onclick="quitPractice()">✕ Exit</button><span class="eyebrow">PHONE ANSWER MODE</span></div><div class="panel" style="text-align:center;padding:35px"><div class="eyebrow">SCAN TO CONNECT</div><h2>Use your phone as the answer pad</h2><p class="muted">Scan this temporary QR code with your phone camera. Both devices should stay connected to the internet.</p><div id="qr" style="display:inline-block;background:white;padding:12px;border-radius:16px;margin:15px"></div><div class="summary-big">${state.phoneCode}</div><p class="muted">Code expires in about 60 minutes. Open <b>${location.host}/phone</b> and enter the code if QR scanning is unavailable.</p><div class="divider"></div><h3 id="host-progress">Waiting for phone…</h3><p id="host-last" class="muted">Your questions are ready on the phone.</p><button class="btn btn-primary" onclick="finishPhoneSession()">Finish session</button></div></div>`;new QRCode($("#qr"),{text:location.origin+"/phone?code="+state.phoneCode,width:190,height:190});state.phonePoll=setInterval(pollPhone,1200)}
-async function pollPhone(){try{const d=await api("/phone/"+state.phoneCode);if(d.answerVersion>state.phoneVersion){state.phoneVersion=d.answerVersion;const ans=d.latestAnswer;state.answers[d.answerVersion-1]=ans;$("#host-last").textContent="Latest answer received: "+ans;$("#host-progress").textContent=`${d.answerVersion} / ${state.questions.length} answers received ✓`;if(d.answerVersion>=state.questions.length)finishPhoneSession();} }catch{}}
-function waitForPhoneAnswer(){/* Phone mode is coordinated from the phone pad; host can end the round from its screen. */}
-async function finishPhoneSession(){clearInterval(state.phonePoll);const answers=state.answers.slice(0,state.questions.length);await saveResults(answers);renderResults(answers)}
-function quitPractice(){clearInterval(state.timer);clearInterval(state.phonePoll);if(confirm("Leave this practice session? Your unfinished round will not be saved."))showSetup()}
-function finishPractice(){clearInterval(state.timer);const answers=state.config.answerMode==="paper"?state.questions.map(()=>null):state.answers;saveResults(answers).then(()=>renderResults(answers))}
+
+function runQuestion(){
+  clearInterval(state.timer);
+  clearInterval(state.phonePoll);
+  clearInterval(state.answerTimer);
+  if(state.index>=state.questions.length){finishPractice();return}
+  const q=state.questions[state.index], c=state.config;
+  main.innerHTML=`<div class="practice"><div class="practice-top"><button class="btn btn-plain btn-small" onclick="quitPractice()">✕ Exit</button><div class="question-number">${state.index+1} / ${state.questions.length}</div><div class="timer" id="timer">●</div></div><div class="progress"><span style="width:${state.index/state.questions.length*100}%"></span></div><div class="question-stage"><div class="question-number">${c.mode==="flash"?"FOCUS ON EACH NUMBER":"SOLVE THE WHOLE SUM"}</div><div class="question-value" id="qvalue">Ready?</div><div class="question-ops" id="qhint">Get set…</div></div><div id="practice-bottom"></div></div>`;
+  let sequence=c.mode==="flash"?q.nums.map(n=>String(n)):[expr(q)];
+  let i=-1;
+  const next=()=>{
+    i++;
+    if(i>=sequence.length){
+      clearInterval(state.timer);
+      if(c.answerMode==="paper"){state.answers.push(null);state.index++;runQuestion()}
+      else waitForPhoneAnswer();
+      return;
+    }
+    $("#qvalue").textContent=sequence[i];
+    $("#qhint").textContent=c.mode==="flash"?`Number ${i+1} of ${sequence.length}`:"Remember the total";
+  };
+  next();
+  state.timer=setInterval(next,c.mode==="flash"?c.flashMs:c.prodMs);
+}
+
+async function createPhonePair(){
+  try{
+    const d=await api("/phone/create",{method:"POST",body:JSON.stringify({questions:state.questions.map(q=>({expression:expr(q),answer:q.answer}))})});
+    state.phoneCode=d.code;
+    state.phoneVersion=0;
+    runPhoneHost();
+  }catch(e){alert(e.message);showSetup()}
+}
+
+function runPhoneHost(){
+  clearInterval(state.phonePoll);
+  main.innerHTML=`<div class="practice"><div class="practice-top"><button class="btn btn-plain btn-small" onclick="quitPractice()">✕ Exit</button><span class="eyebrow">PHONE ANSWER MODE</span></div><div class="panel" style="text-align:center;padding:35px"><div class="eyebrow">SCAN TO CONNECT</div><h2>Pair your phone keypad</h2><p class="muted">Scan the QR code or open <b>${location.host}/phone</b> and type the code below.</p><div id="qr" style="display:inline-block;background:white;padding:12px;border-radius:16px;margin:15px"></div><div class="summary-big">${state.phoneCode}</div><div class="divider"></div><h3 id="host-progress">Waiting for phone to connect…</h3><p id="host-last" class="muted">Numbers will flash on this screen once connected.</p><button class="btn btn-primary" onclick="startMobileFlash()">Start flashing now →</button></div></div>`;
+  new QRCode($("#qr"),{text:location.origin+"/phone?code="+state.phoneCode,width:190,height:190});
+  state.phonePoll=setInterval(async()=>{
+    try{
+      const d=await api("/phone/"+state.phoneCode);
+      if(d.connected){
+        clearInterval(state.phonePoll);
+        $("#host-progress").textContent="Phone connected ✓ Starting…";
+        setTimeout(()=>startMobileFlash(), 900);
+      }
+    }catch{}
+  }, 1000);
+}
+
+function startMobileFlash(){
+  clearInterval(state.phonePoll);
+  state.started=Date.now();
+  runQuestion();
+}
+
+function waitForPhoneAnswer(){
+  let left=state.config.extraSeconds||15;
+  $("#qvalue").textContent="📱";
+  $("#qhint").textContent="Type your answer on the phone!";
+  $("#timer").textContent=left+"s";
+  state.answerTimer=setInterval(()=>{
+    left--;
+    if($("#timer")) $("#timer").textContent=left+"s";
+    if(left<=0){
+      clearInterval(state.answerTimer);
+      clearInterval(state.phonePoll);
+      state.answers[state.index]="";
+      state.index++;
+      runQuestion();
+    }
+  }, 1000);
+  state.phonePoll=setInterval(async()=>{
+    try{
+      const d=await api("/phone/"+state.phoneCode);
+      if(d.answerVersion>state.phoneVersion){
+        state.phoneVersion=d.answerVersion;
+        clearInterval(state.answerTimer);
+        clearInterval(state.phonePoll);
+        state.answers[state.index]=d.latestAnswer;
+        $("#qvalue").textContent="✓";
+        $("#qhint").textContent="Answer received!";
+        state.index++;
+        setTimeout(()=>runQuestion(), 600);
+      }
+    }catch{}
+  }, 700);
+}
+
+async function finishPhoneSession(){clearInterval(state.phonePoll);clearInterval(state.answerTimer);const answers=state.answers.slice(0,state.questions.length);await saveResults(answers);renderResults(answers)}
+function quitPractice(){clearInterval(state.timer);clearInterval(state.phonePoll);clearInterval(state.answerTimer);if(confirm("Leave this practice session? Your unfinished round will not be saved."))showSetup()}
+function finishPractice(){clearInterval(state.timer);clearInterval(state.phonePoll);clearInterval(state.answerTimer);const answers=state.config.answerMode==="paper"?state.questions.map(()=>null):state.answers;saveResults(answers).then(()=>renderResults(answers))}
 async function saveResults(answers){const correct=answers.reduce((n,a,i)=>n+(a!==null&&a!==undefined&&String(a).trim()!==""&&Math.abs(Number(a)-state.questions[i].answer)<.001?1:0),0);try{await api("/sessions",{method:"POST",body:JSON.stringify({mode:state.config.mode,answerMode:state.config.answerMode,operation:state.config.operation,settings:state.config,questions:state.questions.map(q=>({expression:expr(q),answer:q.answer})),answers,correct,duration:Math.round((Date.now()-state.started)/1000)})})}catch(e){console.warn(e)}}
 function renderResults(answers){const isPaper=state.config.answerMode==="paper";const correct=answers.reduce((n,a,i)=>n+(a!==null&&a!==undefined&&String(a).trim()!==""&&Math.abs(Number(a)-state.questions[i].answer)<.001?1:0),0);main.innerHTML=`<div class="practice"><div class="eyebrow">ROUND COMPLETE ✨</div><h1 style="font:900 38px Nunito">You did it!</h1><p class="muted">${isPaper?"Your answer sheet is ready to print.":"Nice work showing up and practising."}</p><div class="result-grid"><div class="stat"><b>${state.questions.length}</b><span>SUMS</span></div><div class="stat"><b>${isPaper?"—":correct}</b><span>CORRECT</span></div><div class="stat"><b>${isPaper?"—":Math.round(correct/state.questions.length*100)+"%"}</b><span>ACCURACY</span></div></div><div class="panel"><div class="section-head" style="margin:0 0 12px"><div><h2>Answer sheet</h2><p>Use this to check your work.</p></div><button class="btn btn-soft no-print" onclick="window.print()">Print / Save PDF</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>Question</th><th>Correct answer</th><th>Your answer</th><th>Result</th></tr></thead><tbody>${state.questions.map((q,i)=>`<tr><td>${i+1}</td><td>${esc(expr(q))}</td><td><b>${q.answer}</b></td><td>${isPaper?"Write on paper":esc(answers[i]??"—")}</td><td>${isPaper?"Check":Math.abs(Number(answers[i])-q.answer)<.001?"✓ Correct":"Review"}</td></tr>`).join("")}</tbody></table></div><p class="form-note">Practice report · ${new Date().toLocaleString()} · Abacus Club</p></div><div class="no-print" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px"><button class="btn btn-primary" onclick="showSetup()">Practise again</button><button class="btn btn-soft" onclick="showProgress()">View my progress</button><button class="btn btn-plain" onclick="renderHome()">Home</button></div></div>`}
 async function showProgress(){if(!state.user){showAuth("login");return}try{const d=await api("/my-progress");const rows=d.sessions;main.innerHTML=`<div class="section-head"><div><div class="eyebrow">YOUR GROWTH</div><h2>My progress</h2><p>Every little practice session adds up.</p></div><button class="btn btn-plain btn-small" onclick="renderHome()">← Home</button></div><div class="grid"><div class="tile mint"><h3>${rows.length}</h3><p>Sessions completed</p></div><div class="tile pink"><h3>${rows.length?Math.round(rows.reduce((a,r)=>a+r.accuracy,0)/rows.length):0}%</h3><p>Average accuracy</p></div><div class="tile yellow"><h3>${rows.reduce((a,r)=>a+r.total,0)}</h3><p>Questions practised</p></div></div><div class="panel" style="margin-top:18px"><h2>Recent sessions</h2><div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Mode</th><th>Operation</th><th>Questions</th><th>Accuracy</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${fmt(r.created_at)}</td><td>${esc(r.mode)}</td><td>${esc(r.operation)}</td><td>${r.total}</td><td>${r.accuracy}%</td></tr>`).join("")||'<tr><td colspan="5">No sessions yet. Start your first round!</td></tr>'}</tbody></table></div></div>`}catch(e){alert(e.message)}}
