@@ -1,5 +1,5 @@
 const $ = s => document.querySelector(s);
-const state = { user:null, page:"home", config:{mode:"flash",answerMode:"paper",operation:"add",digits:"3",digitMode:"same",count:2,questions:10,flashMs:900,prodMs:2500,extraSeconds:15,negative:false}, questions:[], answers:[], index:0, started:0, timer:null, phoneCode:null, phoneVersion:0 };
+const state = { user:null, page:"home", config:{mode:"flash",answerMode:"paper",operation:"add",digits:"3",digitMode:"same",mulX:2,mulY:1,count:2,questions:10,flashMs:900,prodMs:2500,extraSeconds:15,negative:false}, questions:[], answers:[], index:0, started:0, timer:null, phoneCode:null, phoneVersion:0 };
 const main=$("#main"), topActions=$("#top-actions");
 const api=async(path,options={})=>{const r=await fetch("/api"+path,{...options,headers:{"content-type":"application/json",...(options.headers||{})},credentials:"same-origin"});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Something went wrong");return d};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -22,26 +22,33 @@ $("#auth-form").onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.ta
 }
 function choiceGroup(label,key,items){return `<div class="field"><label>${label}</label><div class="choice-row">${items.map(([v,t])=>`<button type="button" class="choice ${state.config[key]===v?"active":""}" onclick="setChoice('${key}','${v}')">${t}</button>`).join("")}</div></div>`}
 window.setChoice=(k,v)=>{state.config[k]=v;showSetup()};
-function showSetup(){state.page="setup";topbar();const c=state.config;main.innerHTML=`
+function showSetup(){state.page="setup";topbar();const c=state.config,isMul=c.operation==="mul";main.innerHTML=`
 <div class="section-head"><div><div class="eyebrow">BUILD YOUR CHALLENGE</div><h2>Practice settings</h2><p>Mix it up and make the session yours.</p></div><button class="btn btn-plain btn-small" onclick="renderHome()">← Back</button></div>
 <div class="setup-layout"><section class="panel"><h2>1. Choose your style</h2><p class="panel-sub">How should each sum appear?</p>${choiceGroup("Practice mode","mode",[["flash","⚡ Flash"],["prodigy","🧩 Prodigy"]])}${choiceGroup("Answer method","answerMode",[["paper","📝 Paper"],["mobile","📱 Phone typing"]])}<div class="divider"></div><h2>2. Choose your maths</h2><p class="panel-sub">Pick the operations you want to practise.</p>${choiceGroup("Operation","operation",[["add","Addition"],["sub","Subtraction"],["mul","Multiplication"],["div","Division"],["mix","Add + subtract"]])}
+${isMul?`
+<div class="two-col"><div class="field"><label>First number (X) digits</label><select id="mulX"><option value="1">1 digit</option><option value="2">2 digits</option><option value="3">3 digits</option><option value="4">4 digits</option></select></div><div class="field"><label>Second number (Y) digits</label><select id="mulY"><option value="1">1 digit</option><option value="2">2 digits</option><option value="3">3 digits</option><option value="4">4 digits</option></select></div></div>
+<div class="field"><label>How many sums?</label><select id="questions"><option>5</option><option>10</option><option>15</option><option>20</option><option>30</option><option>50</option></select></div>
+`:`
 <div class="two-col"><div class="field"><label>Digits per number</label><select id="digits"><option value="1">1 digit</option><option value="2">2 digits</option><option value="3">3 digits</option><option value="4">4 digits</option></select></div><div class="field"><label>Number pattern</label><select id="digitMode"><option value="same">Same digit length</option><option value="random">Random digit length</option></select></div></div>
 <div class="two-col"><div class="field"><label>Numbers in each sum</label><select id="count"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option></select></div><div class="field"><label>How many sums?</label><select id="questions"><option>5</option><option>10</option><option>15</option><option>20</option><option>30</option><option>50</option></select></div></div>
 <label class="checkline"><input id="negative" type="checkbox"> Allow negative answers (e.g. 50 − 60 = −10)</label>
+`}
 <div class="divider"></div><h2>3. Timing</h2><p class="panel-sub">Set how long numbers stay on screen.</p>
 <div class="two-col"><div class="field"><label>Flash: each number (ms)</label><select id="flashMs"><option value="400">400 ms</option><option value="600">600 ms</option><option value="900">900 ms</option><option value="1200">1.2 sec</option><option value="1500">1.5 sec</option><option value="2000">2 sec</option><option value="3000">3 sec</option></select></div><div class="field"><label>Prodigy: full sum (ms)</label><select id="prodMs"><option value="1500">1.5 sec</option><option value="2500">2.5 sec</option><option value="4000">4 sec</option><option value="5000">5 sec</option><option value="7000">7 sec</option><option value="10000">10 sec</option></select></div></div>
 <div class="field"><label>Extra answer time for phone mode (seconds)</label><select id="extraSeconds"><option>5</option><option>10</option><option selected>15</option><option>20</option><option>30</option><option>45</option><option>60</option></select></div>
 <button class="btn btn-primary full" onclick="startFromSettings()">Create my practice →</button></section>
 <aside class="summary-card"><div class="eyebrow">YOUR SESSION</div><h3>A little challenge, a lot of fun.</h3><div class="summary-big" id="summary-count">${c.questions}</div><p>practice sums in this round. You can change any setting before starting.</p><div class="divider"></div><p>✨ Your results are saved to your account so you can track your progress over time.</p><p>📄 Paper mode includes a printable answer key.</p><p>🔒 Phone pairing uses a temporary session code that expires automatically.</p></aside></div>`;
-for(const k of ["digits","digitMode","count","questions","flashMs","prodMs","extraSeconds"])$("#"+k).value=c[k];
-$("#negative").checked=c.negative;
+for(const k of ["digits","digitMode","mulX","mulY","count","questions","flashMs","prodMs","extraSeconds"]){const el=$("#"+k);if(el)el.value=c[k]}
+if($("#negative"))$("#negative").checked=c.negative;
 }
 
 function startFromSettings(){
   const c=state.config;
-  for(const k of ["digits","digitMode","count","questions","flashMs","prodMs","extraSeconds"])
-    c[k]=k==="digitMode"?$("#"+k).value:Number($("#"+k).value);
-  c.negative=$("#negative").checked;
+  for(const k of ["digits","digitMode","mulX","mulY","count","questions","flashMs","prodMs","extraSeconds"]){
+    const el=$("#"+k);
+    if(el) c[k]=k==="digitMode"?el.value:Number(el.value);
+  }
+  if($("#negative")) c.negative=$("#negative").checked;
   state.questions=makeQuestions();
   state.answers=[];
   state.index=0;
@@ -51,7 +58,53 @@ function startFromSettings(){
   else runQuestion();
 }
 
-function makeQuestions(){const c=state.config;return Array.from({length:c.questions},(_,i)=>{let nums=[],ops=[];for(let j=0;j<c.count;j++){let digits= c.digitMode==="same"?c.digits:1+Math.floor(Math.random()*c.digits);let min=digits===1?0:10**(digits-1),max=10**digits-1;nums.push(Math.floor(min+Math.random()*(max-min+1)));if(j>0){let op=c.operation==="mix"?(Math.random()<.5?"+":"−"):({add:"+",sub:"−",mul:"×",div:"÷"}[c.operation]);ops.push(op)}}let value=nums[0];for(let j=1;j<nums.length;j++){let op=ops[j-1];if(op==="+" )value+=nums[j];if(op==="−")value-=nums[j];if(op==="×")value*=nums[j];if(op==="÷"){nums[j]=Math.max(1,nums[j]);value=Math.round(value/nums[j]*100)/100}}if(!c.negative&&value<0){nums[0]+=Math.abs(value);value=nums[0];for(let j=1;j<nums.length;j++){if(ops[j-1]==="+")value+=nums[j];else if(ops[j-1]==="−")value-=nums[j];else if(ops[j-1]==="×")value*=nums[j];else value=Math.round(value/Math.max(1,nums[j])*100)/100}}return {nums,ops,answer:Math.round(value*100)/100}})}
+function randDigits(d, allowZero=false){
+  const min=d===1?(allowZero?0:1):10**(d-1);
+  const max=10**d-1;
+  return Math.floor(min+Math.random()*(max-min+1));
+}
+
+function makeQuestions(){
+  const c=state.config;
+  if(c.operation==="mul"){
+    return Array.from({length:c.questions},()=>{
+      const x=randDigits(Number(c.mulX)||2, false);
+      const y=randDigits(Number(c.mulY)||1, false);
+      return {nums:[x,y],ops:["×"],answer:x*y};
+    });
+  }
+  return Array.from({length:c.questions},(_,i)=>{
+    let nums=[],ops=[];
+    for(let j=0;j<c.count;j++){
+      let digits=c.digitMode==="same"?c.digits:1+Math.floor(Math.random()*c.digits);
+      nums.push(randDigits(Number(digits), true));
+      if(j>0){
+        let op=c.operation==="mix"?(Math.random()<.5?"+":"−"):({add:"+",sub:"−",mul:"×",div:"÷"}[c.operation]);
+        ops.push(op);
+      }
+    }
+    let value=nums[0];
+    for(let j=1;j<nums.length;j++){
+      let op=ops[j-1];
+      if(op==="+")value+=nums[j];
+      if(op==="−")value-=nums[j];
+      if(op==="×")value*=nums[j];
+      if(op==="÷"){nums[j]=Math.max(1,nums[j]);value=Math.round(value/nums[j]*100)/100}
+    }
+    if(!c.negative&&value<0){
+      nums[0]+=Math.abs(value);
+      value=nums[0];
+      for(let j=1;j<nums.length;j++){
+        if(ops[j-1]==="+")value+=nums[j];
+        else if(ops[j-1]==="−")value-=nums[j];
+        else if(ops[j-1]==="×")value*=nums[j];
+        else value=Math.round(value/Math.max(1,nums[j])*100)/100;
+      }
+    }
+    return {nums,ops,answer:Math.round(value*100)/100};
+  });
+}
+
 function expr(q){return q.nums.map((n,i)=>i?`${q.ops[i-1]} ${n}`:`${n}`).join("   ")}
 
 function runQuestion(){
