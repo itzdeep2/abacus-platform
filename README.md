@@ -1,4 +1,4 @@
-# Abacus Club — Cloudflare starter
+# Abacus Club 
 
 A pastel mental-maths practice platform starter for `abacus.hackclubindia.com`.
 
